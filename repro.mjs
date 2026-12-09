@@ -1,6 +1,7 @@
 /**
  * Minimal reproduction: with `upload.useTempFiles` and `@payloadcms/storage-s3`, every
- * SUCCESSFUL upload leaves its temp file in `tempFileDir`; failed uploads are cleaned up.
+ * SUCCESSFUL upload leaves its temp file in `tempFileDir`; uploads that fail before reaching
+ * storage are cleaned up.
  *
  * No Next.js, no credentials, no external services: Payload's own REST handler
  * (`handleEndpoints`, what the Next.js route calls), SQLite, and a local S3 emulator (s3rver).
@@ -55,6 +56,8 @@ const config = buildConfig({
   ],
   plugins: [s3Storage({ bucket, collections: { media: true }, config: s3Config })],
   telemetry: false,
+  // Keep the output readable: the intentionally failing upload would log a stack trace.
+  logger: { options: { level: 'silent' } },
 })
 const payload = await getPayload({ config })
 
@@ -68,9 +71,9 @@ async function restUpload(name, body, type) {
 
 const tempFiles = async () => readdir(tempFileDir).catch(() => [])
 
-// --- 1) rejected upload (mime type not allowed): temp file IS removed -------------------------
+// --- 1) upload that fails before storage (corrupt PNG): temp file IS removed -----------------
 const rejected = await restUpload('image.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), 'image/png')
-console.log(`rejected upload     → HTTP ${rejected.status}, temp files: ${JSON.stringify(await tempFiles())}`)
+console.log(`failed upload       → HTTP ${rejected.status}, temp files: ${JSON.stringify(await tempFiles())}`)
 
 // --- 2) successful upload: temp file is NOT removed -------------------------------------------
 const content = 'hello from the temp file repro\n'.repeat(1000)

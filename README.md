@@ -3,7 +3,7 @@
 Minimal reproduction for a bug in `@payloadcms/plugin-cloud-storage` (verified on **3.95.0**).
 
 With `upload.useTempFiles: true` and a cloud storage adapter, every **successful** upload leaves
-its temp file in `tempFileDir`. Rejected uploads are cleaned up correctly.
+its temp file in `tempFileDir`. Uploads that fail before reaching storage are cleaned up correctly.
 
 ## Run
 
@@ -24,14 +24,14 @@ docker run --rm -v "$PWD":/repro -w /repro node:22-bookworm-slim sh -c "npm inst
 ## Output
 
 ```
-rejected upload     → HTTP 400, temp files: []
+failed upload       → HTTP 400, temp files: []
 successful upload   → HTTP 201, object in S3: 31000 bytes, temp files: ["tmp-2-1796813069293"]
 
 BUG: 1 temp file(s) left in /tmp/payload-tempfile-repro-…/upload-tmp after a successful upload.
 ```
 
-The script exits with code `1` while the bug is present and `0` once it is fixed. The stack trace
-logged before the output belongs to the intentionally rejected upload.
+The script exits with code `1` while the bug is present and `0` once it is fixed. The failing
+upload (a corrupt PNG) is only there for contrast: it errors before the storage hook runs.
 
 ## Cause
 
@@ -42,5 +42,5 @@ logged before the output belongs to the intentionally rejected upload.
 3. `create` then calls `unlinkTempFiles({ req })`, which only deletes `req.file?.tempFilePath`.
    That path is already gone, so nothing is deleted.
 
-Rejected uploads fail before the `afterChange` hook runs, so `req.file` is still set and the
-temp file is removed.
+Uploads that fail before the `afterChange` hook runs still have `req.file` set, so their temp
+file is removed.
